@@ -1,118 +1,93 @@
-/**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
- */
-
-import React from 'react';
-import type {PropsWithChildren} from 'react';
+import React, {useState} from 'react';
 import {
   SafeAreaView,
-  ScrollView,
-  StatusBar,
+  Button,
+  Image,
   StyleSheet,
   Text,
-  useColorScheme,
-  View,
+  NativeModules,
 } from 'react-native';
+import {launchImageLibrary} from 'react-native-image-picker';
 
-import {
-  Colors,
-  DebugInstructions,
-  Header,
-  LearnMoreLinks,
-  ReloadInstructions,
-} from 'react-native/Libraries/NewAppScreen';
+const {OpenCVModule} = NativeModules;
 
-type SectionProps = PropsWithChildren<{
-  title: string;
-}>;
+export default function App() {
+  const [original, setOriginal] = useState<string | null>(null);
+  const [processed, setProcessed] = useState<string | null>(null);
+  const [status, setStatus] = useState('Pick an image to start');
 
-function Section({children, title}: SectionProps): React.JSX.Element {
-  const isDarkMode = useColorScheme() === 'dark';
-  return (
-    <View style={styles.sectionContainer}>
-      <Text
-        style={[
-          styles.sectionTitle,
-          {
-            color: isDarkMode ? Colors.white : Colors.black,
-          },
-        ]}>
-        {title}
-      </Text>
-      <Text
-        style={[
-          styles.sectionDescription,
-          {
-            color: isDarkMode ? Colors.light : Colors.dark,
-          },
-        ]}>
-        {children}
-      </Text>
-    </View>
-  );
-}
+  const pickImage = async () => {
+    setProcessed(null);
+    setStatus('Opening gallery...');
 
-function App(): React.JSX.Element {
-  const isDarkMode = useColorScheme() === 'dark';
+    const result = await launchImageLibrary({mediaType: 'photo'});
 
-  const backgroundStyle = {
-    backgroundColor: isDarkMode ? Colors.darker : Colors.lighter,
+    if (result.didCancel) {
+      setStatus('Cancelled');
+      return;
+    }
+
+    if (result.assets && result.assets[0].uri) {
+      const uri = result.assets[0].uri;
+      setOriginal(uri);
+      setStatus('Converting to grayscale...');
+
+      // Android needs actual file path, not content://
+      const path = uri.replace('file://', '');
+
+      OpenCVModule.convertToGray(path)
+        .then((outPath: string) => {
+          setProcessed('file://' + outPath);
+          setStatus('Done ✅');
+        })
+        .catch((err: any) => {
+          setStatus('Error: ' + err.message);
+        });
+    }
   };
 
   return (
-    <SafeAreaView style={backgroundStyle}>
-      <StatusBar
-        barStyle={isDarkMode ? 'light-content' : 'dark-content'}
-        backgroundColor={backgroundStyle.backgroundColor}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={backgroundStyle}>
-        <Header />
-        <View
-          style={{
-            backgroundColor: isDarkMode ? Colors.black : Colors.white,
-          }}>
-          <Section title="Step One">
-            Edit <Text style={styles.highlight}>App.tsx</Text> to change this
-            screen and then come back to see your edits.
-          </Section>
-          <Section title="See Your Changes">
-            <ReloadInstructions />
-          </Section>
-          <Section title="Debug">
-            <DebugInstructions />
-          </Section>
-          <Section title="Learn More">
-            Read the docs to discover what to do next:
-          </Section>
-          <LearnMoreLinks />
-        </View>
-      </ScrollView>
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.text}>{status}</Text>
+      <Button title="Pick Image" onPress={pickImage} />
+
+      {original && (
+        <>
+          <Text style={styles.label}>Original:</Text>
+          <Image source={{uri: original}} style={styles.image} />
+        </>
+      )}
+
+      {processed && (
+        <>
+          <Text style={styles.label}>Grayscale:</Text>
+          <Image source={{uri: processed}} style={styles.image} />
+        </>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionContainer: {
-    marginTop: 32,
-    paddingHorizontal: 24,
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 10,
+    backgroundColor: '#121212',
   },
-  sectionTitle: {
-    fontSize: 24,
-    fontWeight: '600',
+  text: {
+    color: 'white',
+    marginBottom: 10,
   },
-  sectionDescription: {
-    marginTop: 8,
-    fontSize: 18,
-    fontWeight: '400',
+  label: {
+    marginTop: 15,
+    color: '#bbb',
   },
-  highlight: {
-    fontWeight: '700',
+  image: {
+    width: 250,
+    height: 250,
+    marginTop: 10,
+    resizeMode: 'contain',
   },
 });
-
-export default App;
